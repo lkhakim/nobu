@@ -14,10 +14,12 @@ info:
     url: https://www.nobubank.com
 
 servers:
+  - url: http://localhost:3000
+    description: Local Mock Server (default — Try It Out here)
   - url: https://sandbox-api.nobubank.com
     description: Sandbox / UAT Server Nobu Bank
   - url: http://localhost:8000
-    description: Local Mock / Development Server
+    description: Alternate local port
 
 paths:
   /v2.0/access-token/b2b:
@@ -538,3 +540,13 @@ components:
         responseMessage:
           type: string
           example: Unauthorized Signature
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access Token dari endpoint POST /v2.0/access-token/b2b
+
+security:
+  - BearerAuth: []

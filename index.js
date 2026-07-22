@@ -27,11 +27,16 @@ const swaggerPath = path.join(__dirname, 'swagger.yaml');
 if (fs.existsSync(swaggerPath)) {
   const swaggerDoc = YAML.parse(fs.readFileSync(swaggerPath, 'utf8'));
   if (swaggerDoc.servers) {
-    swaggerDoc.servers.unshift({ url: `http://localhost:${PORT}`, description: 'Local Server (this)' });
+    swaggerDoc.servers[0].url = `http://localhost:${PORT}`;
+    swaggerDoc.servers[0].description = `Local Mock Server (default)`;
   }
+  app.get('/swagger-custom.js', (req, res) => {
+    res.sendFile(path.join(__dirname, 'swagger-custom.js'));
+  });
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDoc, {
     customCss: '.swagger-ui .topbar { display: none }',
     customSiteTitle: 'Nobu Bank SNAP - QRIS MPM API Docs',
+    customJs: ['/swagger-custom.js'],
   }));
   console.log(`📖 Swagger UI: http://localhost:${PORT}/api-docs`);
 }
