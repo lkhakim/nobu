@@ -1,0 +1,540 @@
+openapi: 3.0.3
+info:
+  title: Nobu Bank Open Banking SNAP - QRIS MPM API
+  description: |
+    Dokumentasi OpenAPI / Swagger 3.0 untuk Spesifikasi API **PT Bank Nationalnobu Tbk** 
+    Standar Nasional API Pembayaran (SNAP v1.4.5) modul **QRIS MPM (Merchant Presented Mode) Acquirer**.
+    
+     Lingkungan UAT (Sandbox): `https://sandbox-api.nobubank.com`
+     Mitra: **NUJEK**
+  version: 1.4.5
+  contact:
+    name: Support Developer Open Banking Nobu Bank
+    email: support@nobubank.com
+    url: https://www.nobubank.com
+
+servers:
+  - url: https://sandbox-api.nobubank.com
+    description: Sandbox / UAT Server Nobu Bank
+  - url: http://localhost:8000
+    description: Local Mock / Development Server
+
+paths:
+  /v2.0/access-token/b2b:
+    post:
+      summary: API Get B2B Access Token
+      description: |
+        Menghasilkan B2B Access Token sementara yang digunakan untuk mengautentikasi request ke API transaksi Nobu Bank.
+        Masa berlaku token adalah 900 detik (15 menit).
+      operationId: getB2BToken
+      tags:
+        - Otentikasi & Keamanan
+      parameters:
+        - in: header
+          name: Content-Type
+          required: true
+          schema:
+            type: string
+            example: application/json
+        - in: header
+          name: X-TIMESTAMP
+          required: true
+          description: Timestamp ISO-8601 (contoh 2026-07-22T07:15:00+07:00)
+          schema:
+            type: string
+            example: "2026-07-22T07:15:00+07:00"
+        - in: header
+          name: X-CLIENT-KEY
+          required: true
+          description: Client ID Mitra (X-CLIENT-KEY)
+          schema:
+            type: string
+            example: "2fab6333-222c-44f1-8261-6a9b9fbb200a"
+        - in: header
+          name: X-SIGNATURE
+          required: true
+          description: Asymmetric Signature Base64 RSA-SHA256 dari (X-CLIENT-KEY + "|" + X-TIMESTAMP)
+          schema:
+            type: string
+            example: "ccvV03h0Qekg+2SNY36NyhYyTnI8SJkd..."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetTokenRequest'
+      responses:
+        '200':
+          description: Token B2B berhasil dihasilkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetTokenResponse'
+        '401':
+          description: Unauthorized Signature atau Client Key tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1.0/qr/qr-mpm-generate:
+    post:
+      summary: API Generate QRIS Code
+      description: |
+        Menghasilkan payload QRIS (Dynamic QR Code) Merchant Presented Mode untuk dipindai oleh pelanggan.
+      operationId: generateQRIS
+      tags:
+        - Layanan QRIS MPM
+      parameters:
+        - $ref: '#/components/parameters/HeaderAuthorization'
+        - $ref: '#/components/parameters/HeaderTimestamp'
+        - $ref: '#/components/parameters/HeaderSignature'
+        - $ref: '#/components/parameters/HeaderPartnerId'
+        - $ref: '#/components/parameters/HeaderExternalId'
+        - $ref: '#/components/parameters/HeaderChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateQRRequest'
+      responses:
+        '200':
+          description: QRIS Payload Berhasil Dihasilkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateQRResponse'
+        '400':
+          description: Format bidang tidak valid atau bidang wajib belum diisi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Access Token Expired atau Signature HMAC-SHA512 Salah
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Merchant ID / Store ID tidak terdaftar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Duplikasi X-EXTERNAL-ID atau partnerReferenceNo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1.0/qr/qr-mpm-query:
+    post:
+      summary: API Query Payment Status
+      description: |
+        Memeriksa status transaksi pembayaran QRIS berdasarkan nomor referensi transaksi.
+      operationId: queryPaymentStatus
+      tags:
+        - Layanan QRIS MPM
+      parameters:
+        - $ref: '#/components/parameters/HeaderAuthorization'
+        - $ref: '#/components/parameters/HeaderTimestamp'
+        - $ref: '#/components/parameters/HeaderSignature'
+        - $ref: '#/components/parameters/HeaderPartnerId'
+        - $ref: '#/components/parameters/HeaderExternalId'
+        - $ref: '#/components/parameters/HeaderChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryPaymentRequest'
+      responses:
+        '200':
+          description: Status Transaksi Berhasil Ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryPaymentResponse'
+        '404':
+          description: Transaksi Tidak Ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1.0/qr/qr-mpm-notify:
+    post:
+      summary: API Notify Payment (Callback Webhook)
+      description: |
+        HTTP Callback yang dikirimkan oleh sistem Nobu Bank ke Webhook Mitra saat pembayaran QRIS sukses diselesaikan oleh pelanggan.
+      operationId: notifyPayment
+      tags:
+        - Callback Webhook
+      parameters:
+        - $ref: '#/components/parameters/HeaderAuthorization'
+        - $ref: '#/components/parameters/HeaderTimestamp'
+        - $ref: '#/components/parameters/HeaderSignature'
+        - $ref: '#/components/parameters/HeaderPartnerId'
+        - $ref: '#/components/parameters/HeaderExternalId'
+        - $ref: '#/components/parameters/HeaderChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyPaymentRequest'
+      responses:
+        '200':
+          description: Callback Berhasil Diterima oleh Mitra
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyPaymentResponse'
+
+  /v1.0/qr/qr-mpm-qr-image/{referenceNo}:
+    get:
+      summary: API View QR Image
+      description: |
+        Mengambil gambar QR Code (PNG) dari transaksi yang telah berhasil di-generate.
+        Gunakan `referenceNo` dari response Generate QR untuk melihat gambar QR.
+        **Hanya tersedia di Mock Server** - Endpoint ini tidak tersedia di production Nobu Bank.
+      operationId: getQrImage
+      tags:
+        - Layanan QRIS MPM
+      parameters:
+        - in: path
+          name: referenceNo
+          required: true
+          description: Nomor Referensi Nobu (dari response Generate QR)
+          schema:
+            type: string
+            example: "NOBU20260722998877"
+      responses:
+        '200':
+          description: Gambar QR Code (PNG)
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Transaksi Tidak Ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  parameters:
+    HeaderAuthorization:
+      in: header
+      name: Authorization
+      required: true
+      description: Bearer Access Token (diperoleh dari API Get B2B Token)
+      schema:
+        type: string
+        example: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+    HeaderTimestamp:
+      in: header
+      name: X-TIMESTAMP
+      required: true
+      description: Timestamp ISO-8601 (format YYYY-MM-DDTHH:mm:ss+07:00)
+      schema:
+        type: string
+        example: "2026-07-22T07:15:00+07:00"
+    HeaderSignature:
+      in: header
+      name: X-SIGNATURE
+      required: true
+      description: Symmetric Signature Base64 HMAC-SHA512
+      schema:
+        type: string
+        example: "PdNqt5DmWY/pVEB20cI4L9ClQK1jJs0MB0WDb..."
+    HeaderPartnerId:
+      in: header
+      name: X-PARTNER-ID
+      required: true
+      description: Partner Identifier dari Nobu Bank
+      schema:
+        type: string
+        example: "2fab6333222c44f182616a9b9fbb200a"
+    HeaderExternalId:
+      in: header
+      name: X-EXTERNAL-ID
+      required: true
+      description: Identifier Unik Transaksi dari Mitra (Maksimal 36 Karakter)
+      schema:
+        type: string
+        example: "EXT2026072200001"
+    HeaderChannelId:
+      in: header
+      name: CHANNEL-ID
+      required: true
+      description: Kode Channel Transaksi
+      schema:
+        type: string
+        example: "95221"
+
+  schemas:
+    GetTokenRequest:
+      type: object
+      required:
+        - grantType
+      properties:
+        grantType:
+          type: string
+          example: client_credentials
+        additionalInfo:
+          type: object
+          properties:
+            partnerId:
+              type: string
+              example: "2fab6333222c44f182616a9b9fbb200a"
+
+    GetTokenResponse:
+      type: object
+      properties:
+        responseCode:
+          type: string
+          example: "2007300"
+        responseMessage:
+          type: string
+          example: Request has been processed successfully
+        accessToken:
+          type: string
+          example: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: string
+          example: "900"
+        additionalInfo:
+          type: object
+
+    AmountObject:
+      type: object
+      required:
+        - value
+        - currency
+      properties:
+        value:
+          type: string
+          example: "15000.00"
+        currency:
+          type: string
+          example: IDR
+
+    GenerateQRRequest:
+      type: object
+      required:
+        - partnerReferenceNo
+        - amount
+        - merchantId
+        - subMerchantId
+        - storeId
+        - validTime
+      properties:
+        partnerReferenceNo:
+          type: string
+          example: "INV2026072200001"
+        amount:
+          $ref: '#/components/schemas/AmountObject'
+        merchantId:
+          type: string
+          example: "936005030000090220"
+        subMerchantId:
+          type: string
+          example: "26071700000001"
+        storeId:
+          type: string
+          example: "ID1001707202601"
+        validTime:
+          type: string
+          description: Masa berlaku QR dalam detik (String di v1.4.5)
+          example: "300"
+        additionalInfo:
+          type: object
+          properties:
+            terminalId:
+              type: string
+              example: "A01"
+            postalCode:
+              type: string
+              example: "15810"
+
+    GenerateQRResponse:
+      type: object
+      properties:
+        responseCode:
+          type: string
+          example: "2004700"
+        responseMessage:
+          type: string
+          example: Successful
+        partnerReferenceNo:
+          type: string
+          example: "INV2026072200001"
+        referenceNo:
+          type: string
+          example: "NOBU20260722998877"
+        qrContent:
+          type: string
+          example: "00020101021226670016ID.CO.NOBUBANK.WWW01189360050300000902200215260717000000010303UMI51440014ID.CO.QRIS.WWW0215ID10017072026010303UMI5204581253033605405150005802ID5905NUJEK6007TANGERANG61051581062070703A0163041D2A"
+        qrUrl:
+          type: string
+          description: Base64 PNG data URL of the QR image (mock server only)
+          example: "data:image/png;base64,iVBORw0..."
+        additionalInfo:
+          type: object
+          properties:
+            terminalId:
+              type: string
+              example: "A01"
+
+    QueryPaymentRequest:
+      type: object
+      required:
+        - partnerReferenceNo
+        - originalReferenceNo
+        - merchantId
+        - subMerchantId
+        - storeId
+      properties:
+        partnerReferenceNo:
+          type: string
+          example: "INV2026072200001"
+        originalReferenceNo:
+          type: string
+          example: "NOBU20260722998877"
+        merchantId:
+          type: string
+          example: "936005030000090220"
+        subMerchantId:
+          type: string
+          example: "26071700000001"
+        storeId:
+          type: string
+          example: "ID1001707202601"
+        additionalInfo:
+          type: object
+          properties:
+            terminalId:
+              type: string
+              example: "A01"
+
+    QueryPaymentResponse:
+      type: object
+      properties:
+        responseCode:
+          type: string
+          example: "2005100"
+        responseMessage:
+          type: string
+          example: Successful
+        partnerReferenceNo:
+          type: string
+          example: "INV2026072200001"
+        originalReferenceNo:
+          type: string
+          example: "NOBU20260722998877"
+        originalExternalId:
+          type: string
+          example: "EXT202607220001"
+        serviceCode:
+          type: string
+          example: "47"
+        latestTransactionStatus:
+          type: string
+          description: Status transaksi (00=Success, 03=Pending, 06=Failed/Expired)
+          example: "00"
+        transactionStatusDesc:
+          type: string
+          example: Success
+        paidTime:
+          type: string
+          example: "2026-07-22T07:15:30+07:00"
+        amount:
+          $ref: '#/components/schemas/AmountObject'
+        additionalInfo:
+          type: object
+          properties:
+            rrn:
+              type: string
+              example: "607221234567"
+            issuerName:
+              type: string
+              example: "OVO"
+
+    NotifyPaymentRequest:
+      type: object
+      required:
+        - partnerReferenceNo
+        - originalReferenceNo
+        - merchantId
+        - subMerchantId
+        - storeId
+        - latestTransactionStatus
+        - amount
+      properties:
+        partnerReferenceNo:
+          type: string
+          example: "INV2026072200001"
+        originalReferenceNo:
+          type: string
+          example: "NOBU20260722998877"
+        merchantId:
+          type: string
+          example: "936005030000090220"
+        subMerchantId:
+          type: string
+          example: "26071700000001"
+        storeId:
+          type: string
+          example: "ID1001707202601"
+        latestTransactionStatus:
+          type: string
+          example: "00"
+        transactionStatusDesc:
+          type: string
+          example: Success
+        paidTime:
+          type: string
+          example: "2026-07-22T07:15:30+07:00"
+        amount:
+          $ref: '#/components/schemas/AmountObject'
+        additionalInfo:
+          type: object
+          properties:
+            rrn:
+              type: string
+              example: "607221234567"
+            buyerPan:
+              type: string
+              example: "9360000012345678"
+            issuerName:
+              type: string
+              example: "OVO"
+
+    NotifyPaymentResponse:
+      type: object
+      properties:
+        responseCode:
+          type: string
+          example: "2005200"
+        responseMessage:
+          type: string
+          example: Successful
+
+    ErrorResponse:
+      type: object
+      properties:
+        responseCode:
+          type: string
+          example: "4014700"
+        responseMessage:
+          type: string
+          example: Unauthorized Signature
