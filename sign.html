@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Nobu SNAP Signature Generator</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { max-width: 800px; margin: 20px auto; padding: 0 16px; background: #f5f5f5; }
+    h1 { font-size: 18px; }
+    label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 13px; }
+    input, textarea, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; font-family: monospace; }
+    textarea { min-height: 100px; }
+    button { margin-top: 16px; padding: 10px 24px; background: #0b57d0; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #0842a0; }
+    #result { margin-top: 16px; padding: 12px; background: #e8f5e9; border-radius: 4px; word-break: break-all; font-family: monospace; font-size: 13px; display: none; }
+    .copy-btn { margin-left: 8px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Nobu SNAP HMAC-SHA512 Signature Generator</h1>
+  <p style="color:#666;font-size:13px">Generates <code>X-SIGNATURE</code> for transaction endpoints per SNAP v1.4.5</p>
+
+  <label>HTTP Method</label>
+  <select id="method"><option>POST</option></select>
+
+  <label>Endpoint URL (e.g. <code>/v1.0/qr/qr-mpm-generate</code>)</label>
+  <input id="endpoint" value="/v1.0/qr/qr-mpm-generate">
+
+  <label>Access Token (without "Bearer")</label>
+  <input id="token" placeholder="NOBU_...">
+
+  <label>Request Body (JSON)</label>
+  <textarea id="body">{"partnerReferenceNo":"INV001","amount":{"value":"15000.00","currency":"IDR"},"merchantId":"936005030000090220","subMerchantId":"26071700000001","storeId":"ID1001707202601","validTime":"300"}</textarea>
+
+  <label>X-TIMESTAMP</label>
+  <input id="timestamp" placeholder="2026-07-23T00:00:00+07:00">
+
+  <label>Client Secret</label>
+  <input id="secret" value="5014cfd2-a526-43f6-af31-5c838af448a1">
+
+  <button onclick="generate()">Generate Signature</button>
+
+  <div id="result">
+    <strong>X-SIGNATURE:</strong>
+    <span id="sig"></span>
+    <button class="copy-btn" onclick="copySig()">Copy</button>
+    <br><br>
+    <strong>stringToSign:</strong><br>
+    <span id="debug" style="font-size:11px;color:#555"></span>
+  </div>
+
+  <script>
+    async function generate() {
+      const method = document.getElementById('method').value;
+      const endpoint = document.getElementById('endpoint').value;
+      const token = document.getElementById('token').value;
+      const bodyRaw = document.getElementById('body').value;
+      const ts = document.getElementById('timestamp').value;
+      const secret = document.getElementById('secret').value;
+
+      // Minify body
+      let bodyStr = '';
+      try { bodyStr = JSON.stringify(JSON.parse(bodyRaw)); } catch { bodyStr = bodyRaw; }
+
+      // SHA-256 hex(lowercase)
+      const enc = new TextEncoder();
+      const hashBuf = await crypto.subtle.digest('SHA-256', enc.encode(bodyStr));
+      const bodyHash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('').toLowerCase();
+
+      const stringToSign = `${method}:${endpoint}:${token}:${bodyHash}:${ts}`;
+
+      // HMAC-SHA512
+      const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
+      const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(stringToSign));
+      const sig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+
+      document.getElementById('sig').textContent = sig;
+      document.getElementById('debug').textContent = stringToSign;
+      document.getElementById('result').style.display = 'block';
+    }
+
+    function copySig() {
+      const sig = document.getElementById('sig').textContent;
+      navigator.clipboard.writeText(sig).then(() => alert('Copied!'));
+    }
+  </script>
+</body>
+</html>
